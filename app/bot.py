@@ -5,7 +5,7 @@ import asyncio
 from typing import Optional
 from app.config import *
 from app.db.db_manager import DatabaseManager
-from app.db.events import ChangeListener
+from app.db.events import ChangeEvent, ChangeListener
 from app.db.migrations.migrate import MigrationManager
 from app.sheets.sheets_manager import SheetsManager
 from app.sheets.sync_scheduler import SheetsSyncScheduler
@@ -37,7 +37,7 @@ class Bot(commands.Bot):
             )
             self.changes = ChangeListener(
                 DB_URL, # type: ignore
-                on_event=lambda event: self.sheets_sync.request(event.guild_id),
+                on_events=self.request_sheet_syncs,
                 on_connect=self.sync_all_sheets
             )
             await self.changes.start()
@@ -86,6 +86,10 @@ class Bot(commands.Bot):
             
             if not settings or not settings.google_sheet_id:
                 await self.create_sheet_for_guild(guild)
+
+    def request_sheet_syncs(self, events: list[ChangeEvent]):
+        for guild_id in {event.guild_id for event in events}:
+            self.sheets_sync.request(guild_id) # type: ignore
 
     async def sync_all_sheets(self):
         # Changes made while disconnected were missed, so refresh every sheet.

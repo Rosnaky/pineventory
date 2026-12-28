@@ -44,7 +44,7 @@ async def test_update_bumps_version_and_updated_at(db, item):
 
 async def test_listener_reports_changes_in_order(db, item):
     events = []
-    listener = ChangeListener(TEST_DB_URL, events.append)
+    listener = ChangeListener(TEST_DB_URL, events.extend)
     await listener.start()
     try:
         await asyncio.wait_for(listener.connected.wait(), 5)
@@ -61,7 +61,7 @@ async def test_listener_reports_changes_in_order(db, item):
 
 async def test_listener_reconnects(db, item):
     events, connects = [], []
-    listener = ChangeListener(TEST_DB_URL, events.append, on_connect=lambda: connects.append(1))
+    listener = ChangeListener(TEST_DB_URL, events.extend, on_connect=lambda: connects.append(1))
     await listener.start()
     try:
         await wait_until(lambda: len(connects) == 1)

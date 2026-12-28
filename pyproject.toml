@@ -12,7 +12,11 @@ dependencies = [
     "google-api-python-client",
     "google-auth-oauthlib",
     "pytest-asyncio",
-    "aiohttp"
+    "aiohttp",
+    "fastapi",
+    "uvicorn",
+    "websockets",
+    "itsdangerous"
 ]
 
 [project.optional-dependencies]
