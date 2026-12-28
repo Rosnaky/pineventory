@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import List, Optional, Sequence
 
 import asyncpg
@@ -76,6 +77,10 @@ class DatabaseManager:
             )
             return {row["user_id"]: User.from_record(row) for row in rows}
 
+    async def get_usernames(self, user_ids: Sequence[int]) -> dict[str, str]:
+        users = await self.get_users_batch(list(user_ids)) if user_ids else None
+        return {str(user_id): user.username for user_id, user in (users or {}).items()}
+
     async def get_user_permissions(self, guild_id: int, user_id: int) -> Optional[GuildPermission]:
         if not self.pool:
             raise DatabaseNotInitializedError()
@@ -132,6 +137,13 @@ class DatabaseManager:
             )
             return GuildSettings.from_record(row) if row else None
     
+    async def get_all_guild_settings(self) -> List[GuildSettings]:
+        if not self.pool:
+            raise DatabaseNotInitializedError()
+
+        rows = await self.pool.fetch("SELECT * FROM guild_settings ORDER BY guild_name")
+        return [GuildSettings.from_record(row) for row in rows]
+
     async def upsert_guild_settings(
         self,
         guild_id: int,
@@ -226,6 +238,15 @@ class DatabaseManager:
             )    
             return Item.from_record(row) if row else None
 
+    async def get_items_by_id(self, guild_id: int, item_ids: Sequence[int]) -> dict[int, Item]:
+        if not self.pool:
+            raise DatabaseNotInitializedError()
+
+        rows = await self.pool.fetch(
+            "SELECT * FROM items WHERE guild_id = $1 AND id = ANY($2)", guild_id, item_ids
+        )
+        return {row["id"]: Item.from_record(row) for row in rows}
+
     async def search_items(
         self,
         guild_id: int,
@@ -291,7 +312,10 @@ class DatabaseManager:
         if not current:
             return None
 
-        updates = request.model_dump(mode="json", exclude_unset=True, exclude_none=True)
+        updates = {
+            field: value.value if isinstance(value, Enum) else value
+            for field, value in request.model_dump(exclude_unset=True, exclude_none=True).items()
+        }
         if not updates:
             return Item.from_record(current)
 
@@ -465,6 +489,15 @@ class DatabaseManager:
 
                 return True
 
+    async def get_checkouts_by_id(self, guild_id: int, checkout_ids: Sequence[int]) -> dict[int, Checkout]:
+        if not self.pool:
+            raise DatabaseNotInitializedError()
+
+        rows = await self.pool.fetch(
+            "SELECT * FROM checkouts WHERE guild_id = $1 AND id = ANY($2)", guild_id, checkout_ids
+        )
+        return {row["id"]: Checkout.from_record(row) for row in rows}
+
     async def get_active_checkouts(self, guild_id: int, user_id: Optional[int] = None) -> List[Checkout]:
         if not self.pool:
             raise DatabaseNotInitializedError()
@@ -563,3 +596,14 @@ class DatabaseManager:
                 LIMIT $2
             """, guild_id, limit)
             return [AuditLog.from_record(row) for row in rows]
+
+    async def get_audit_entries_by_id(self, guild_id: int, entry_ids: Sequence[int]) -> dict[int, AuditLog]:
+        if not self.pool:
+            raise DatabaseNotInitializedError()
+
+        rows = await self.pool.fetch("""
+            SELECT id, user_id, action, item_id, LEFT(details, 500) AS details, created_at
+            FROM audit_log
+            WHERE guild_id = $1 AND id = ANY($2)
+        """, guild_id, entry_ids)
+        return {row["id"]: AuditLog.from_record(row) for row in rows}

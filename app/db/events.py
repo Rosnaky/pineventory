@@ -9,6 +9,7 @@ import asyncpg
 from app.utils.logger import logger
 
 CHANNEL = "pineventory_changes"
+MAX_BATCH = 500
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class ChangeEvent:
 class ChangeListener:
     """Delivers committed database changes, reconnecting whenever the connection drops.
 
+    `on_events` receives whatever has built up since it last finished, in commit order.
     `on_connect` runs after every (re)connect. Notifications sent while disconnected
     are lost, so callers should use it to refresh whatever state they keep.
     """
@@ -30,13 +32,13 @@ class ChangeListener:
     def __init__(
         self,
         db_url: str,
-        on_event: Callable[[ChangeEvent], Any],
+        on_events: Callable[[list[ChangeEvent]], Any],
         on_connect: Optional[Callable[[], Any]] = None,
         keepalive_s: float = 30,
         max_backoff_s: float = 30,
     ):
         self._db_url = db_url
-        self._on_event = on_event
+        self._on_events = on_events
         self._on_connect = on_connect
         self._keepalive_s = keepalive_s
         self._max_backoff_s = max_backoff_s
@@ -65,9 +67,11 @@ class ChangeListener:
     async def _dispatch(self):
         # A single consumer keeps events in commit order.
         while True:
-            event = await self._queue.get()
+            events = [await self._queue.get()]
+            while not self._queue.empty() and len(events) < MAX_BATCH:
+                events.append(self._queue.get_nowait())
             try:
-                result = self._on_event(event)
+                result = self._on_events(events)
                 if inspect.isawaitable(result):
                     await result
             except Exception:
