@@ -76,4 +76,4 @@ if __name__ == "__main__":
     asyncio.run(seed())
     app = create_app(DB_URL, DevDiscord({GUILD: USERS}, USERS[0].id), "dev" * 12, BASE_URL)
     app.router.routes.insert(0, Route("/dev/login", choose_user))
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning", ws_max_size=4096)
+    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning", ws_max_size=4096, timeout_graceful_shutdown=5)

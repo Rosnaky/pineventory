@@ -1,5 +1,6 @@
 import discord
 
+from app.config import web_link
 from app.db.models import Item
 
 
@@ -15,6 +16,10 @@ class InventoryPaginatedView(discord.ui.View):
         if self.max_pages <= 1:
             self.previous_button.disabled = True
             self.next_button.disabled = True
+
+        url = web_link(items[0].guild_id) if items else None
+        if url:
+            self.add_item(discord.ui.Button(label="Open in browser", url=url))
 
     def create_embed(self, page: int) -> discord.Embed:
         start = page * self.items_per_page

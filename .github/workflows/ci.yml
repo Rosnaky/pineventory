@@ -1,11 +1,9 @@
-# .github/workflows/test.yml
 name: Tests
 
 on:
-  push:
-    branches: [main]
   pull_request:
-    branches: [main]
+  # Also run by deploy.yml, so nothing ships without passing
+  workflow_call:
 
 jobs:
   test:
@@ -29,17 +27,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: |
           pip install -e .
           pip install pytest pytest-asyncio
+          cd frontend && npm ci
 
-      - name: Run tests
+      - name: Backend tests
         env:
           TEST_DB_URL: postgresql://test:test@localhost:5433/pineventory_test
         run: pytest tests/ -v
+
+      - name: Check that API types are up to date
+        working-directory: frontend
+        run: npm run types && git diff --exit-code src/api/schema.d.ts
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test && npm run build
+
+      - name: Browser tests
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium && npm run e2e
+
+  image:
+    runs-on: ubuntu-latest
+    env:
+      PINEVENTORY_IMAGE: pineventory:ci
+      POSTGRES_PASSWORD: ci
+      DISCORD_TOKEN: ci
+      DISCORD_CLIENT_ID: ci
+      DISCORD_CLIENT_SECRET: ci
+      SESSION_SECRET: ci-only-secret-that-is-long-enough
+      WEB_BASE_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: docker build -t pineventory:ci .
+
+      - name: Start the stack and check that the site responds
+        run: |
+          docker compose up --detach web backup
+          curl --fail --silent --retry 40 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+          curl --fail --silent http://localhost:8080/ | grep Pineventory
+
+      - name: Restore a backup into an empty database
+        run: |
+          timeout 60 sh -c 'until ls backups/*.dump; do sleep 1; done'
+          docker compose exec -T postgres createdb -U pineventory restored
+          docker compose exec -T postgres pg_restore -U pineventory -d restored --exit-on-error < "$(ls backups/*.dump)"
+          docker compose exec -T postgres psql -U pineventory -d restored -c "SELECT count(*) FROM items"
+
+      - if: failure()
+        run: docker compose logs

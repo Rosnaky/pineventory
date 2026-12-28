@@ -2,8 +2,19 @@
 .env
 oauth_creds.json
 google_token.json
+config
+*.dump
 
 # Local
 .venv
 __pycache__
 pineventory.egg-info
+
+# Not needed in the image
+.git
+.github
+backups
+tests
+frontend/node_modules
+frontend/dist
+frontend/test-results

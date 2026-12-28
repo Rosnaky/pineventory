@@ -1,5 +1,6 @@
 import { type ProvideEditorComponent, type TextCell, TextCellEntry } from "@glideapps/glide-data-grid";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { earlyKeys } from "./earlyKeys";
 
 /**
  * The grid's own text editor can lose an edit when Enter follows the last
@@ -7,6 +8,11 @@ import { useRef } from "react";
  */
 export const TextEditor: ProvideEditorComponent<TextCell> = ({ value, onChange, onFinishedEditing, isHighlighted, validatedSelection }) => {
   const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const { text } = earlyKeys;
+    earlyKeys.text = "";
+    if (text.length > 1) onChange({ ...value, data: text });
+  }, []);
   return (
     <div
       ref={box}

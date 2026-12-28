@@ -23,6 +23,7 @@ import type { CellEdit, GuildStore } from "../sync/store";
 import { notify } from "../toasts";
 import { useMediaQuery } from "../useMediaQuery";
 import { capitalize, type Column, COLUMNS, displayValue, parseInput, SUBTEAMS } from "./columns";
+import { earlyKeys } from "./earlyKeys";
 import { pickEditor } from "./PickEditor";
 import { completeDraft, type Draft, type View } from "./rows";
 import { TextEditor } from "./TextEditor";
@@ -64,7 +65,7 @@ const newDraft = (key: number): Draft => ({ key, values: {}, saving: false });
 export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpenItem, actions }: Props) {
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
   const [widths, setWidths] = useState<Record<string, number>>({});
-  const [popup, setPopup] = useState<{ id: number; returning: boolean; anchor: Rectangle } | null>(null);
+  const [popup, setPopup] = useState<{ key: number; id: number; returning: boolean; anchor: Rectangle } | null>(null);
   const [selection, setSelection] = useState(noSelection);
   // The last draft is always blank: it's the empty row at the bottom.
   const [drafts, setDrafts] = useState<readonly Draft[]>([newDraft(0)]);
@@ -74,6 +75,7 @@ export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpe
 
   useImperativeHandle(actions, () => ({
     addItem() {
+      earlyKeys.text = "";
       const row = order.length + drafts.length - 1;
       setSelection({ ...noSelection, current: { cell: [0, row], range: { x: 0, y: row, width: 1, height: 1 }, rangeStack: [] } });
       editorRef.current?.scrollTo(0, row);
@@ -287,7 +289,7 @@ export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpe
     const anchor = editorRef.current?.getBounds(col, row);
     const column = COLUMNS[col];
     if (column?.kind !== "readonly" || id === undefined || !anchor) return;
-    setPopup({ id, returning: column.id === "checked_out", anchor });
+    setPopup({ key: nextKey.current++, id, returning: column.id === "checked_out", anchor });
   };
   const popupItem = popup && viewItem(data, popup.id);
 
@@ -329,6 +331,10 @@ export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpe
   return (
     <div
       className="grid"
+      // Letters typed where no editor opened must not end up in the next cell
+      onMouseDownCapture={() => {
+        earlyKeys.text = "";
+      }}
       onKeyDownCapture={(event) => {
         if (!(event.ctrlKey || event.metaKey) || (event.target as HTMLElement).tagName === "INPUT") return;
         const key = event.key.toLowerCase();
@@ -363,6 +369,11 @@ export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpe
           const id = cell && order[cell[1]];
           guildStore.moveCursor(id ?? null, id === undefined ? null : COLUMNS[cell![0]]!.id);
         }}
+        onKeyDown={({ key, ctrlKey, metaKey }) => {
+          const cell = selection.current?.cell;
+          const typing = key.length === 1 && !ctrlKey && !metaKey && cell && getCellContent(cell).allowOverlay;
+          earlyKeys.text = typing ? earlyKeys.text + key : "";
+        }}
         onCellClicked={openPopup}
         onCellActivated={openPopup}
         onHeaderClicked={(col) => {
@@ -379,7 +390,7 @@ export function InventoryGrid({ guildStore, me, data, order, view, onView, onOpe
       />
       {popupItem && (
         <CheckoutPopup
-          key={popupItem.id}
+          key={popup.key}
           item={popupItem}
           data={data}
           guildStore={guildStore}

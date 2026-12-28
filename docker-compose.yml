@@ -1,0 +1,95 @@
+name: pineventory
+
+x-app: &app
+  image: ${PINEVENTORY_IMAGE:-rosnaky/pineventory:latest}
+  restart: unless-stopped
+  environment: &app-env
+    DB_URL: postgresql://pineventory:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pineventory
+    DISCORD_TOKEN: ${DISCORD_TOKEN:?Set DISCORD_TOKEN in .env}
+    WEB_BASE_URL: ${WEB_BASE_URL:?Set WEB_BASE_URL in .env}
+  logging: &logging
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pineventory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: pineventory
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U pineventory -d pineventory
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: python -m app.db.migrations.migrate
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  bot:
+    <<: *app
+    command: python -m app.main
+    environment:
+      <<: *app-env
+      GOOGLE_TOKEN_PATH: ${GOOGLE_TOKEN_PATH:-}
+      GOOGLE_SHEETS_FOLDER_ID: ${GOOGLE_SHEETS_FOLDER_ID:-}
+    volumes:
+      - ./config:/app/config
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    <<: *app
+    command: python -m app.web.main
+    environment:
+      <<: *app-env
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?Set DISCORD_CLIENT_ID in .env}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?Set DISCORD_CLIENT_SECRET in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+    # Only reachable from this machine. Everyone else comes through the tunnel.
+    ports:
+      - 127.0.0.1:${WEB_LOCAL_PORT:-8080}:8080
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    logging: *logging
+
+  backup:
+    image: postgres:${POSTGRES_VERSION:-16}
+    restart: unless-stopped
+    entrypoint: ["bash", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: pineventory
+      PGDATABASE: pineventory
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      # Otherwise the first backup is of an empty database
+      migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  postgres:

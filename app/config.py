@@ -34,6 +34,13 @@ RETRY_DELAY_S_MULTIPLIER = 2
 # Web app
 WEB_BASE_URL = os.getenv("WEB_BASE_URL", "http://localhost:8080").rstrip("/")
 WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
+
+def web_link(guild_id: int | None) -> str | None:
+    """A server's page on the website, or None if there is no website."""
+    if not guild_id or not os.getenv("WEB_BASE_URL"):
+        return None
+    return f"{WEB_BASE_URL}/g/{guild_id}"
+
 DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
 DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
 SESSION_SECRET = os.getenv("SESSION_SECRET")
