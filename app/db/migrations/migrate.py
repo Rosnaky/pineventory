@@ -7,6 +7,8 @@ import asyncpg
 from app.config import DB_URL
 from app.utils.logger import logger
 
+MIGRATION_LOCK_ID: Final[int] = 7463825
+
 class MigrationManager:
     def __init__(self, database_url: str) -> None:
         self.database_url: str = database_url
@@ -39,27 +41,13 @@ class MigrationManager:
         logger.info(f"Applying {migration_path.name}...")
         
         try:
-            sql_content: str = migration_path.read_text(encoding='utf-8')
-            statements: List[str] = []
-            
-            for statement in sql_content.split(';'):
-                lines: List[str] = []
-                for line in statement.split('\n'):
-                    if '--' in line:
-                        line = line[:line.index('--')]
-                    lines.append(line)
-                
-                clean_statement: str = '\n'.join(lines).strip()
-                if clean_statement:
-                    statements.append(clean_statement)
-            
-            for stmt in statements:
-                await conn.execute(stmt)
-            
-            await conn.execute(
-                'INSERT INTO schema_migrations (migration_name) VALUES ($1)',
-                migration_path.name
-            )
+            # Run the file whole: splitting on ';' would break function bodies.
+            async with conn.transaction():
+                await conn.execute(migration_path.read_text(encoding='utf-8'))
+                await conn.execute(
+                    'INSERT INTO schema_migrations (migration_name) VALUES ($1)',
+                    migration_path.name
+                )
             logger.info(f"Applied successfully: {migration_path.name}")
             
         except Exception as e:
@@ -71,6 +59,8 @@ class MigrationManager:
         
         try:
             logger.info("Starting migration process")
+            # Held until the connection closes, so concurrent containers take turns.
+            await conn.execute('SELECT pg_advisory_lock($1)', MIGRATION_LOCK_ID)
             await self.init_migrations_table(conn)
             
             applied: List[str] = await self.get_applied_migrations(conn)
@@ -131,8 +121,6 @@ if __name__ == '__main__':
     if not DB_URL:
         sys.exit(1)
 
-    logger.info(f"Database: {DB_URL[:50]}...")
-    
     cmd: str = sys.argv[1] if len(sys.argv) > 1 else 'migrate'
     mgr: MigrationManager = MigrationManager(DB_URL)
     

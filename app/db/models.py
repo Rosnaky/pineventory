@@ -4,6 +4,9 @@ from enum import Enum
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+# Largest value a Postgres INTEGER column can hold
+MAX_QUANTITY = 2_147_483_647
+
 class Subteam(str, Enum):
     MECHANICAL = "mechanical"
     ELECTRICAL = "electrical"
@@ -76,6 +79,7 @@ class Item(BaseModel):
     description: Optional[str] = Field(None, max_length=1000)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -115,14 +119,14 @@ class Item(BaseModel):
 
 class CreateItemRequest(BaseModel):
     item_name: str = Field(min_length=1, max_length=200)
-    quantity: int = Field(gt=0, description="Initial quantity")
+    quantity: int = Field(gt=0, le=MAX_QUANTITY, description="Initial quantity")
     location: str = Field(min_length=1, max_length=100)
     subteam: Subteam
     point_of_contact: int = Field(description="Discord user id")
     purchase_order: str = Field(min_length=1)
     description: Optional[str] = Field(None, max_length=1000)
 
-    @field_validator('item_name', 'location', 'subteam', 'purchase_order')
+    @field_validator('item_name', 'location', 'subteam', 'purchase_order', mode='before')
     @classmethod
     def strip_whitespace(cls, v):
         """Strip whitespace from string fields"""
@@ -130,14 +134,14 @@ class CreateItemRequest(BaseModel):
 
 class UpdateItemRequest(BaseModel):
     item_name: Optional[str] = Field(None, min_length=1, max_length=200)
-    quantity_total: Optional[int] = Field(None, ge=0)
+    quantity_total: Optional[int] = Field(None, ge=0, le=MAX_QUANTITY)
     location: Optional[str] = Field(None, min_length=1, max_length=100)
     subteam: Optional[Subteam] = None
     point_of_contact: Optional[int] = None
     purchase_order: Optional[str] = Field(None, min_length=1)
     description: Optional[str] = Field(None, max_length=1000)
     
-    @field_validator('item_name', 'location', 'subteam', 'purchase_order')
+    @field_validator('item_name', 'location', 'subteam', 'purchase_order', mode='before')
     @classmethod
     def strip_whitespace(cls, v):
         if v is not None and isinstance(v, str):
@@ -154,6 +158,7 @@ class Checkout(BaseModel):
     expected_return_date: Optional[datetime] = None
     returned_at: Optional[datetime] = None
     notes: Optional[str] = Field(None, max_length=500)
+    version: int = 1
     
     model_config = ConfigDict(from_attributes=True)
     
@@ -192,7 +197,7 @@ class Checkout(BaseModel):
 
 class CheckoutRequest(BaseModel):
     item_id: int
-    quantity: int = Field(gt=0, description="Quantity to check out")
+    quantity: int = Field(gt=0, le=MAX_QUANTITY, description="Quantity to check out")
     expected_return_date: Optional[datetime] = None
     notes: Optional[str] = Field(None, max_length=500)
     
@@ -200,7 +205,7 @@ class CheckoutRequest(BaseModel):
     @classmethod
     def validate_return_date(cls, v):
         """Ensure return date is in the future"""
-        if v and v < datetime.now():
+        if v and v < datetime.now(v.tzinfo):
             raise ValueError('Expected return date must be in the future')
         return v
 
