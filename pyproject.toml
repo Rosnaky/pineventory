@@ -28,3 +28,7 @@ test = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 timeout = 10
+
+
+[tool.setuptools.packages.find]
+include = ["app*"]

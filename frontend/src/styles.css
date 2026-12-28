@@ -1,0 +1,549 @@
+:root {
+  --bg: #ffffff;
+  --surface: #f6f8f7;
+  --border: #e3e8e5;
+  --text: #1c2321;
+  --muted: #5f6b66;
+  --accent: #2f7d5b;
+  --accent-text: #ffffff;
+  --danger: #b3402e;
+  --shadow: 0 4px 16px rgb(20 40 30 / 0.14);
+  color-scheme: light dark;
+  font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161a19;
+    --surface: #1c2120;
+    --border: #2a312f;
+    --text: #e4e9e7;
+    --muted: #9aa6a1;
+    --accent: #5bb98c;
+    --accent-text: #10211a;
+    --danger: #e58a7b;
+    --shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+h1 {
+  font-size: 22px;
+}
+h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+h3 {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+a {
+  color: var(--accent);
+}
+
+button,
+.button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+button,
+.button,
+select,
+summary {
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+select:hover {
+  background: var(--surface);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.primary,
+.primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.danger {
+  color: var(--danger);
+}
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+.link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.muted {
+  color: var(--muted);
+}
+.error,
+.overdue {
+  color: var(--danger);
+}
+
+.message {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.message .button,
+.message button {
+  padding: 9px 18px;
+}
+
+.workspace {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.topbar,
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+}
+.topbar {
+  border-bottom: 1px solid var(--border);
+}
+.filters input {
+  width: 280px;
+}
+.guild {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+select.guild {
+  font-weight: 600;
+  border-color: transparent;
+}
+nav {
+  display: flex;
+  gap: 2px;
+}
+nav button {
+  border-color: transparent;
+  color: var(--muted);
+}
+nav button[aria-current] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+}
+.count {
+  margin-left: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.spacer {
+  flex: 1;
+}
+.status.offline {
+  color: var(--danger);
+}
+
+.people {
+  display: flex;
+}
+.avatar {
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+}
+.avatar.more {
+  background: var(--muted);
+}
+.menu {
+  position: relative;
+}
+.menu summary {
+  list-style: none;
+  color: var(--muted);
+}
+.menu > div {
+  position: absolute;
+  right: 0;
+  top: 28px;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  white-space: nowrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.body > main {
+  flex: 1;
+  min-width: 0;
+}
+.grid,
+.scroll {
+  height: 100%;
+}
+.grid {
+  border-top: 1px solid var(--border);
+}
+.scroll {
+  overflow: auto;
+}
+.empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 8px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+td.wide {
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  width: 340px;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-left: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+}
+.panel header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panel .icon {
+  border: 0;
+  align-self: flex-start;
+}
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+}
+.panel dt {
+  color: var(--muted);
+}
+.panel dd {
+  overflow-wrap: anywhere;
+}
+.available strong {
+  font-size: 24px;
+  color: var(--accent);
+}
+.checkout {
+  display: grid;
+  justify-content: stretch;
+  gap: 10px;
+}
+.checkout .quick {
+  display: flex;
+  gap: 8px;
+}
+.checkout .primary {
+  flex: 1;
+}
+.stepper {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.stepper button,
+.stepper input {
+  border: 0;
+}
+.checkout .stepper input {
+  width: 48px;
+  padding: 5px 0;
+  text-align: center;
+  appearance: textfield;
+}
+/* One ring around the whole control, since its buttons would cover part of the input's */
+.stepper:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.stepper input:focus-visible {
+  outline: none;
+}
+.stepper input::-webkit-inner-spin-button {
+  display: none;
+}
+.checkout summary {
+  font-size: 12px;
+  color: var(--muted);
+}
+.checkout .fields {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.checkout label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.checkout input {
+  width: 100%;
+  font-size: 14px;
+  color: var(--text);
+}
+.holders li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+dialog {
+  max-width: 380px;
+  padding: 20px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+dialog p {
+  margin: 8px 0 16px;
+  color: var(--muted);
+}
+dialog form {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.popup {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+.popup::backdrop {
+  background: none;
+}
+.popup .content {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.popup header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.popup .holders li:last-child {
+  padding-bottom: 0;
+}
+
+.picker {
+  width: 100%;
+  min-width: 180px;
+}
+.picker input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  font-size: 13px;
+}
+.picker ul {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.picker li {
+  padding: 5px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.picker li[role="option"] {
+  cursor: pointer;
+}
+.picker li[aria-selected="true"] {
+  background: var(--surface);
+}
+
+.cards {
+  height: 100%;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.cards button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.cards button > span:first-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cards button > span:last-child {
+  white-space: nowrap;
+}
+.cards button.more {
+  justify-content: center;
+}
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 100;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+}
+.toast {
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+  nav {
+    order: 1;
+    width: 100%;
+  }
+  nav button {
+    flex: 1;
+  }
+  .filters input {
+    flex: 1;
+    min-width: 0;
+  }
+  .filters select {
+    width: 42%;
+  }
+  .filters .muted,
+  .filters .spacer {
+    display: none;
+  }
+  /* Smaller text makes iOS zoom in when a field is focused */
+  input,
+  select,
+  .checkout input {
+    font-size: 16px;
+  }
+  .panel {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    width: auto;
+    border: 0;
+    background: var(--bg);
+  }
+  th.wide,
+  td.wide {
+    display: none;
+  }
+  th,
+  td {
+    padding: 8px;
+  }
+}

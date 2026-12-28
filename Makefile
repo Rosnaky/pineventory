@@ -37,3 +37,11 @@ test-down:
 
 test: test-up
 	$(PYTHON) -m pytest tests/ -v
+
+# Web app
+.PHONY: dev-api dev-web
+dev-api: test-up
+	$(PYTHON) -m tests.dev_server
+
+dev-web:
+	cd frontend && npm install && npm run dev
