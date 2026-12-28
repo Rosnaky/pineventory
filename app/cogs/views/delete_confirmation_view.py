@@ -1,6 +1,7 @@
 import discord
 
 from app.db.db_manager import DatabaseManager
+from app.error.exceptions import ItemInUseError
 
 class DeleteConfirmationView(discord.ui.View):
     def __init__(self, item, db_manager: DatabaseManager, user_id):
@@ -22,7 +23,11 @@ class DeleteConfirmationView(discord.ui.View):
             )
             return
 
-        success = await self.db.delete_item(interaction.guild_id, self.item.id, interaction.user.id)
+        try:
+            success = await self.db.delete_item(interaction.guild_id, self.item.id, interaction.user.id)
+        except ItemInUseError as e:
+            await interaction.response.edit_message(content=str(e), embed=None, view=None)
+            return
         
         if success:
             await interaction.response.edit_message(

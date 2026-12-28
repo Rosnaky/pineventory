@@ -2,10 +2,13 @@
 import discord
 from discord.ext import commands
 import asyncio
+from typing import Optional
 from app.config import *
 from app.db.db_manager import DatabaseManager
+from app.db.events import ChangeListener
 from app.db.migrations.migrate import MigrationManager
 from app.sheets.sheets_manager import SheetsManager
+from app.sheets.sync_scheduler import SheetsSyncScheduler
 from app.utils.logger import logger
 
 class Bot(commands.Bot):
@@ -18,19 +21,27 @@ class Bot(commands.Bot):
         super().__init__(command_prefix=COMMAND_PREFIX, intents=intents)
         self.sheets = SheetsManager()
         self.db = DatabaseManager(DB_URL) # type: ignore
+        self.sheets_sync: Optional[SheetsSyncScheduler] = None
+        self.changes: Optional[ChangeListener] = None
     
     async def setup_hook(self):
         await self.db.connect()
         
-        if GOOGLE_SERVICE_ACCOUNT_FILE:
-            connected = self.sheets.connect()
-            if connected:
-                self.db.set_sheets_manager(self.sheets)
-
         logger.info("Running database migrations...")
         migrator = MigrationManager(DB_URL) # type: ignore
         await migrator.run_migrations()
         
+        if GOOGLE_TOKEN_PATH and await asyncio.to_thread(self.sheets.connect):
+            self.sheets_sync = SheetsSyncScheduler(
+                lambda guild_id: self.sheets.full_sync(self.db, guild_id)
+            )
+            self.changes = ChangeListener(
+                DB_URL, # type: ignore
+                on_event=lambda event: self.sheets_sync.request(event.guild_id),
+                on_connect=self.sync_all_sheets
+            )
+            await self.changes.start()
+
         await self.load_extension('app.cogs.inventory')
         await self.load_extension('app.cogs.checkout')
         await self.load_extension('app.cogs.admin')
@@ -58,6 +69,9 @@ class Bot(commands.Bot):
                     logger.info(f"Couldn't clear {guild.name}: {e}")
             logger.info("Scrub complete! You should only see Global commands now.")
 
+        for guild in self.guilds:
+            await self.db.upsert_guild_settings(guild.id, guild.name)
+
         await self.setup_sheets_for_existing_guilds()
 
         await self.change_presence(activity=discord.Game(name=STATUS_MESSAGE))
@@ -72,6 +86,15 @@ class Bot(commands.Bot):
             
             if not settings or not settings.google_sheet_id:
                 await self.create_sheet_for_guild(guild)
+
+    async def sync_all_sheets(self):
+        # Changes made while disconnected were missed, so refresh every sheet.
+        for guild_id in await self.db.get_guild_ids_with_sheets():
+            self.sheets_sync.request(guild_id) # type: ignore
+
+    async def on_guild_update(self, before: discord.Guild, after: discord.Guild):
+        if before.name != after.name:
+            await self.db.upsert_guild_settings(after.id, after.name)
 
     async def on_guild_join(self, guild: discord.Guild):
         logger.info(f"Joined new guild: {guild.name} (ID: {guild.id})")
@@ -128,5 +151,9 @@ class Bot(commands.Bot):
         logger.info(f"Left guild: {guild.name} (ID: {guild.id})")
 
     async def close(self):
+        if self.changes:
+            await self.changes.stop()
+        if self.sheets_sync:
+            await self.sheets_sync.stop()
         await self.db.close()
         await super().close()

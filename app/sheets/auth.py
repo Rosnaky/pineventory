@@ -18,6 +18,9 @@ def get_credentials():
             print("Refreshing expired Google token...")
             creds.refresh(Request())
         else:
+            # Containers have no browser: fail instead of waiting for a login forever.
+            if not GOOGLE_CREDS_PATH or not os.path.exists(GOOGLE_CREDS_PATH):
+                raise RuntimeError("Google token is missing or expired; run oauth_creds.py to renew it")
             print("Please authenticate with Google...")
             flow = InstalledAppFlow.from_client_secrets_file(GOOGLE_CREDS_PATH, GOOGLE_API_SCOPES)
             creds = flow.run_local_server(port=0)

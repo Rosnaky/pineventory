@@ -1,4 +1,4 @@
-# app/integrations/sheets_manager.py
+import asyncio
 from datetime import datetime
 from typing import Dict, List, Optional
 from oauth2client.service_account import ServiceAccountCredentials
@@ -14,6 +14,7 @@ class SheetsManager:
     def __init__(self):
         self.service_account_file = GOOGLE_SERVICE_ACCOUNT_FILE
         self.client = None
+        self._lock = asyncio.Lock()
         self._sheet_cache: Dict[int, gspread.Spreadsheet] = {}
         self._sheet_to_header_len: Dict[str, int] = {
             "Items": 11,
@@ -36,13 +37,29 @@ class SheetsManager:
             logger.warning("Bot will continue without Sheets sync")
             return False
 
+    # gspread is blocking and not thread-safe, so calls run one at a time in a worker thread.
+    async def _in_thread(self, func, *args):
+        async with self._lock:
+            return await asyncio.to_thread(func, *args)
+
+    async def get_sheet_for_guild(
+        self, guild_id: int, sheet_id: str
+    ) -> Optional[gspread.Spreadsheet]:
+        return await self._in_thread(self._get_sheet_for_guild, guild_id, sheet_id)
+
+    async def create_sheet_for_guild(self, guild_id: int, guild_name: str) -> tuple[str, str]:
+        return await self._in_thread(self._create_sheet_for_guild, guild_id, guild_name)
+
+    async def make_sheet_public(self, spreadsheet: gspread.Spreadsheet) -> bool:
+        return await self._in_thread(self._make_sheet_public, spreadsheet)
+
     def clear_cache(self, guild_id: Optional[int] = None):
         if guild_id:
             self._sheet_cache.pop(guild_id, None)
         else:
             self._sheet_cache.clear()
 
-    async def get_sheet_for_guild(
+    def _get_sheet_for_guild(
         self, guild_id: int, sheet_id: str
     ) -> Optional[gspread.Spreadsheet]:
         self.connect()
@@ -60,7 +77,7 @@ class SheetsManager:
             logger.error(f"Failed to load sheet for guild {guild_id}: {e}")
             return None
 
-    async def create_sheet_for_guild(
+    def _create_sheet_for_guild(
         self, guild_id: int, guild_name: str
     ) -> tuple[str, str]:
         self.connect()
@@ -76,7 +93,7 @@ class SheetsManager:
 
             self._sheet_cache[guild_id] = spreadsheet
 
-            await self._initialize_sheet_structure(spreadsheet, guild_name)
+            self._initialize_sheet_structure(spreadsheet, guild_name)
 
             logger.info(f"Created Google Sheet for guild '{guild_name}': {sheet_url}")
             return sheet_id, sheet_url
@@ -85,7 +102,7 @@ class SheetsManager:
             logger.error(f"Failed to create sheet for guild '{guild_name}': {e}")
             raise
 
-    async def make_sheet_public(self, spreadsheet: gspread.Spreadsheet) -> bool:
+    def _make_sheet_public(self, spreadsheet: gspread.Spreadsheet) -> bool:
         try:
             spreadsheet.share(None, perm_type="anyone", role="reader")  # type: ignore
             return True
@@ -103,7 +120,7 @@ class SheetsManager:
         except Exception as e:
             logger.warning(f"Could not auto-resize columns for '{sheet.title}': {e}")
 
-    async def _initialize_sheet_structure(
+    def _initialize_sheet_structure(
         self, spreadsheet: gspread.Spreadsheet, guild_name: str
     ):  
         sheets_to_create = ["Items", "Active Checkouts", "Audit Log", "Stats"]
@@ -113,15 +130,15 @@ class SheetsManager:
             except gspread.WorksheetNotFound:
                 spreadsheet.add_worksheet(title=sheet_name, rows=1000, cols=20)
 
-        await self._setup_items_sheet(spreadsheet)
-        await self._setup_checkouts_sheet(spreadsheet)
-        await self._setup_audit_sheet(spreadsheet)
-        await self._setup_stats_sheet(spreadsheet, guild_name)
+        self._setup_items_sheet(spreadsheet)
+        self._setup_checkouts_sheet(spreadsheet)
+        self._setup_audit_sheet(spreadsheet)
+        self._setup_stats_sheet(spreadsheet, guild_name)
 
         if spreadsheet.sheet1.title == "Sheet1":
             spreadsheet.del_worksheet(spreadsheet.sheet1)
 
-    async def _setup_items_sheet(self, spreadsheet: gspread.Spreadsheet):
+    def _setup_items_sheet(self, spreadsheet: gspread.Spreadsheet):
         sheet = spreadsheet.worksheet("Items")
 
         headers = [
@@ -147,7 +164,7 @@ class SheetsManager:
         self._apply_default_font(sheet, len(headers))
         self._auto_resize_columns(spreadsheet, sheet, len(headers))
 
-    async def _setup_checkouts_sheet(self, spreadsheet: gspread.Spreadsheet):
+    def _setup_checkouts_sheet(self, spreadsheet: gspread.Spreadsheet):
         sheet = spreadsheet.worksheet("Active Checkouts")
 
         headers = [
@@ -172,7 +189,7 @@ class SheetsManager:
         self._apply_default_font(sheet, len(headers))
         self._auto_resize_columns(spreadsheet, sheet, len(headers))
 
-    async def _setup_audit_sheet(self, spreadsheet: gspread.Spreadsheet):
+    def _setup_audit_sheet(self, spreadsheet: gspread.Spreadsheet):
         sheet = spreadsheet.worksheet("Audit Log")
 
         headers = ["Timestamp", "User", "Action", "Item ID", "Details"]
@@ -194,7 +211,7 @@ class SheetsManager:
         self._apply_default_font(sheet, len(headers))
         self._auto_resize_columns(spreadsheet, sheet, len(headers))
 
-    async def _setup_stats_sheet(self, spreadsheet: gspread.Spreadsheet, guild_name: str):
+    def _setup_stats_sheet(self, spreadsheet: gspread.Spreadsheet, guild_name: str):
         sheet = spreadsheet.worksheet("Stats")
 
         sheet.update("A1:B1", [[f"{guild_name} - Inventory Statistics", ""]])  # type: ignore
@@ -229,8 +246,8 @@ class SheetsManager:
         self._apply_default_font(sheet, 2)
         self._auto_resize_columns(spreadsheet, sheet, 2)
 
-    async def sync_items(self, guild_id: int, sheet_id: str, items: List[Item], usernames: dict[int, str]) -> bool:
-        spreadsheet = await self.get_sheet_for_guild(guild_id, sheet_id)
+    def sync_items(self, guild_id: int, sheet_id: str, items: List[Item], usernames: dict[int, str]) -> bool:
+        spreadsheet = self._get_sheet_for_guild(guild_id, sheet_id)
         if not spreadsheet:
             logger.warning(f"Could not get spreadsheet for guild {guild_id}")
             return False
@@ -272,10 +289,10 @@ class SheetsManager:
             logger.error(f"Failed to sync items for guild {guild_id}: {e}")
             return False
 
-    async def sync_checkouts(
+    def sync_checkouts(
         self, guild_id: int, sheet_id: str, checkouts: List[Checkout], items_map: dict, usernames: dict[int, str]
     ) -> bool:
-        spreadsheet = await self.get_sheet_for_guild(guild_id, sheet_id)
+        spreadsheet = self._get_sheet_for_guild(guild_id, sheet_id)
         if not spreadsheet:
             logger.warning(f"Could not get spreadsheet for guild {guild_id}")
             return False
@@ -330,8 +347,8 @@ class SheetsManager:
             logger.error(f"Failed to sync checkouts for guild {guild_id}: {e}")
             return False
 
-    async def sync_audit_log(self, guild_id: int, sheet_id: str, logs: List[AuditLog], usernames: dict[int, str]) -> bool:
-        spreadsheet = await self.get_sheet_for_guild(guild_id, sheet_id)
+    def sync_audit_log(self, guild_id: int, sheet_id: str, logs: List[AuditLog], usernames: dict[int, str]) -> bool:
+        spreadsheet = self._get_sheet_for_guild(guild_id, sheet_id)
         if not spreadsheet:
             logger.warning(f"Could not get spreadsheet for guild {guild_id}")
             return False
@@ -369,29 +386,8 @@ class SheetsManager:
             logger.error(f"Failed to sync audit log for guild {guild_id}: {e}")
             return False
 
-    async def append_audit_log(self, guild_id: int, sheet_id: str, log_entry: AuditLog):
-        spreadsheet = await self.get_sheet_for_guild(guild_id, sheet_id)
-        if not spreadsheet:
-            return
-
-        try:
-            sheet = spreadsheet.worksheet("Audit Log")
-
-            row = [
-                log_entry.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-                f"User ID: {log_entry.user_id}",
-                log_entry.action,
-                str(log_entry.item_id) if log_entry.item_id else "N/A",
-                log_entry.details,
-            ]
-
-            sheet.append_row(row)
-
-        except Exception as e:
-            logger.error(f"Failed to append audit log for guild {guild_id}: {e}")
-
-    async def update_stats(self, guild_id: int, sheet_id: str, stats: dict) -> bool:
-        spreadsheet = await self.get_sheet_for_guild(guild_id, sheet_id)
+    def update_stats(self, guild_id: int, sheet_id: str, stats: dict) -> bool:
+        spreadsheet = self._get_sheet_for_guild(guild_id, sheet_id)
         if not spreadsheet:
             return False
 
@@ -437,10 +433,6 @@ class SheetsManager:
 
         items_map = {item.id: item.item_name for item in items}
 
-        success = await self.sync_items(guild_id, settings.google_sheet_id, items, usernames)
-        success |= await self.sync_checkouts(guild_id, settings.google_sheet_id, checkouts, items_map, usernames)
-        success |= await self.sync_audit_log(guild_id, settings.google_sheet_id, audit_logs, usernames)
-
         total_qty = sum(item.quantity_total for item in items)
         checked_out_qty = sum(item.quantity_checked_out for item in items)
 
@@ -451,13 +443,22 @@ class SheetsManager:
             "active_checkouts": len(checkouts),
             "utilization_rate": (checked_out_qty / total_qty * 100) if total_qty else 0,
         }
-        success |= await self.update_stats(guild_id, settings.google_sheet_id, stats)
+        sheet_id = settings.google_sheet_id
 
-        if not success:
+        def write_all() -> bool:
+            return all([
+                self.sync_items(guild_id, sheet_id, items, usernames),
+                self.sync_checkouts(guild_id, sheet_id, checkouts, items_map, usernames),
+                self.sync_audit_log(guild_id, sheet_id, audit_logs, usernames),
+                self.update_stats(guild_id, sheet_id, stats),
+            ])
+
+        success = await self._in_thread(write_all)
+        if success:
             logger.info("Google Sheets full sync complete")
-            return False
-        
-        return True
+        else:
+            logger.warning(f"Google Sheets sync incomplete for guild {guild_id}")
+        return success
 
 
 def _get_column_letter(n: int):
