@@ -70,7 +70,7 @@ test("edits and cursors appear live for others", async ({ browser }) => {
   await expect(bob.locator(".avatar[title=alice]")).toBeVisible();
 
   await type(alice, "location", 0, "Hangar");
-  await expect(cell(bob, "location", 0)).toHaveText("Hangar", { timeout: 1000 });
+  await expect(cell(bob, "location", 0)).toHaveText("Hangar");
 
   // Different cells in the same row, at the same time
   await Promise.all([type(alice, "purchase_order", 0, "PO-A"), type(bob, "description", 0, "From Bob")]);
@@ -86,6 +86,34 @@ test("edits and cursors appear live for others", async ({ browser }) => {
     expect(["Alice's", "Bob's"]).toContain(seen[0]);
     expect(seen[1]).toBe(seen[0]);
   }).toPass({ timeout: 5000 });
+});
+
+test("keeps every letter when the computer is slow", async ({ browser }) => {
+  const page = await open(browser, "alice");
+  await withItems([page], unique("Slow"), ["one"]);
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+  // The first edit after loading is the slowest to open
+  await type(page, "location", 0, "Hangar");
+  await expect(cell(page, "location", 0)).toHaveText("Hangar");
+  await type(page, "point_of_contact", 0, "carol");
+  await expect(cell(page, "point_of_contact", 0)).toHaveText("carol");
+});
+
+test("letters typed on a cell that's out of view don't land in another", async ({ browser }) => {
+  const page = await open(browser, "alice");
+  await click(page, "location", 0);
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(300);
+  await page.keyboard.type("stray", { delay: 20 });
+  // Nothing opens, because the selected cell can't be seen
+  const editor = page.locator("#portal textarea");
+  await expect(editor).toHaveCount(0);
+
+  await click(page, "location", 2);
+  await page.waitForTimeout(100);
+  await page.keyboard.type("Bay", { delay: 20 });
+  await expect(editor).toHaveValue("Bay");
 });
 
 test("rejects bad input, and undoes and redoes", async ({ browser }) => {

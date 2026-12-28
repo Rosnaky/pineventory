@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from app.bot import Bot
+from app.config import web_link
 from app.db.db_manager import DatabaseManager
 
 class General(commands.Cog):
@@ -17,6 +18,14 @@ class General(commands.Cog):
             description="A Discord bot for managing your team's physical inventory. Track equipment, checkouts, and returns — all from Discord.",
             color=discord.Color.green(),
         )
+
+        url = web_link(interaction.guild_id)
+        if url:
+            embed.add_field(
+                name="Website",
+                value=f"[Open your inventory]({url}) to edit it like a spreadsheet",
+                inline=False,
+            )
 
         embed.add_field(
             name="Getting Started",
@@ -41,6 +50,21 @@ class General(commands.Cog):
         )
 
         await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="web", description="Open this server's inventory in your browser")
+    async def web(self, interaction: discord.Interaction):
+        url = web_link(interaction.guild_id)
+        if not url:
+            await interaction.response.send_message(
+                "The website isn't available here.", ephemeral=True
+            )
+            return
+
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Open inventory", url=url))
+        await interaction.response.send_message(
+            "Edit items, check out equipment and see changes live.", view=view, ephemeral=True
+        )
 
     @app_commands.command(name="pineventory", description="Sounds like you need inventory management slime!")
     async def pineventory(self, interaction: discord.Interaction):

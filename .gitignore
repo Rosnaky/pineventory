@@ -13,3 +13,6 @@ frontend/dist/
 frontend/openapi.json
 frontend/test-results/
 frontend/playwright-report/
+backups/
+config/
+*.dump

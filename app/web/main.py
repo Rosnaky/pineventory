@@ -134,7 +134,7 @@ def main():
         session_secret=required["SESSION_SECRET"],
         base_url=config.WEB_BASE_URL,
     )
-    uvicorn.run(app, host="0.0.0.0", port=config.WEB_PORT, ws_max_size=4096)
+    uvicorn.run(app, host="0.0.0.0", port=config.WEB_PORT, ws_max_size=4096, timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":

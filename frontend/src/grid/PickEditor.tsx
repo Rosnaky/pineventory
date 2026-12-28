@@ -1,5 +1,6 @@
 import type { ProvideEditorComponent, TextCell } from "@glideapps/glide-data-grid";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { earlyKeys } from "./earlyKeys";
 
 export interface Option {
   value: string;
@@ -17,7 +18,10 @@ export function pickEditor({ useOptions, onSearch }: Config): ProvideEditorCompo
   return function PickEditor({ value, initialValue, onFinishedEditing }) {
     const options = useOptions();
     // Typing over a cell starts a search; opening it shows everything.
-    const [query, setQuery] = useState(initialValue ?? "");
+    const [query, setQuery] = useState(earlyKeys.text || (initialValue ?? ""));
+    useEffect(() => {
+      earlyKeys.text = "";
+    }, []);
     const [active, setActive] = useState(-1);
     const listRef = useRef<HTMLUListElement>(null);
 

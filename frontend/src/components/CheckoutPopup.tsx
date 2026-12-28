@@ -33,6 +33,14 @@ export function CheckoutPopup({ item, data, guildStore, me, returning, anchor, o
     dialog.querySelector<HTMLElement>(returning ? ".holders button" : "[name=quantity]")?.focus();
   }, []);
 
+  // The browser's own close event arrives late, when the popup may already be open again.
+  // So tell the grid right away, and ignore that event once this popup is gone.
+  const close = () => {
+    if (!ref.current) return;
+    ref.current.close();
+    onClose();
+  };
+
   // Open upwards from cells in the lower half of the window
   const below = anchor.y < window.innerHeight / 2;
   const left = Math.max(8, Math.min(anchor.x, window.innerWidth - WIDTH - 8));
@@ -48,9 +56,13 @@ export function CheckoutPopup({ item, data, guildStore, me, returning, anchor, o
         maxHeight: space - 12,
         ...(below ? { top: anchor.y + anchor.height + 4 } : { bottom: window.innerHeight - anchor.y + 4 }),
       }}
-      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClose={close}
       // The content covers the dialog itself, so this is a click outside
-      onClick={(event) => event.target === event.currentTarget && ref.current?.close()}
+      onClick={(event) => event.target === event.currentTarget && close()}
     >
       <div className="content">
         <header>
@@ -60,7 +72,7 @@ export function CheckoutPopup({ item, data, guildStore, me, returning, anchor, o
           </button>
         </header>
         {item.quantity_available > 0 ? (
-          <CheckoutForm item={item} guildStore={guildStore} onDone={() => ref.current?.close()} />
+          <CheckoutForm item={item} guildStore={guildStore} onDone={close} />
         ) : (
           <span className="muted">None available</span>
         )}
@@ -69,7 +81,7 @@ export function CheckoutPopup({ item, data, guildStore, me, returning, anchor, o
             checkouts={checkouts}
             data={data}
             guildStore={guildStore}
-            onDone={() => ref.current?.close()}
+            onDone={close}
           />
         )}
       </div>

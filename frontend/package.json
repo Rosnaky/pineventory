@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "types": "cd .. && (. .venv/bin/activate 2>/dev/null; python -m app.web.openapi) > frontend/openapi.json && cd frontend && openapi-typescript openapi.json -o src/api/schema.d.ts"
+    "types": "cd .. && PATH=\"$PWD/.venv/bin:$PATH\" python -m app.web.openapi > frontend/openapi.json && cd frontend && openapi-typescript openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@glideapps/glide-data-grid": "^6.0.3",
