@@ -61,16 +61,32 @@ def export():
 
 def load():
     if not DUMP.exists():
-        sys.exit(f"Copy neon.dump into {ROOT} first")
+        sys.exit(f"NOT LOADED: copy neon.dump into {ROOT} first")
     with DUMP.open("rb") as file:
         contents = output(["docker", "run", "--rm", "-i", "postgres:18", "pg_restore", "--list"], stdin=file)
     version = int(re.search(r"Dumped from database version: (\d+)", contents)[1])
     if version > 17:
-        sys.exit(f"Neon runs Postgres {version}, which docker-compose.yml doesn't support yet")
+        sys.exit(f"NOT LOADED: Neon runs Postgres {version}, which docker-compose.yml doesn't support yet")
 
-    local = env_value("POSTGRES_VERSION") or "16"
-    if version > int(local):
-        sys.exit(f"Add POSTGRES_VERSION={version} to .env before the database's first start, then run this again")
+    if not env_value("POSTGRES_PASSWORD"):
+        sys.exit("NOT LOADED: set POSTGRES_PASSWORD in .env first")
+    # Compose wants these even to start only the database, which doesn't use them
+    for name in ("DISCORD_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "SESSION_SECRET", "WEB_BASE_URL"):
+        if not env_value(name):
+            print(f"Note: {name} isn't set in .env. The app won't start without it.")
+            os.environ[name] = "unset"
+
+    if version > int(env_value("POSTGRES_VERSION") or "16"):
+        volume = os.getenv("COMPOSE_PROJECT_NAME", "pineventory") + "_postgres"
+        if volume in output(["docker", "volume", "ls", "--quiet"]).split():
+            sys.exit(
+                f"NOT LOADED: the local database was made with an older Postgres than Neon's {version}.\n"
+                "If there's nothing in it you want to keep, delete it and run this again:\n"
+                f"    docker compose down && docker volume rm {volume}"
+            )
+        with ENV_FILE.open("a") as file:
+            file.write(f"\nPOSTGRES_VERSION={version}\n")
+        print(f"Added POSTGRES_VERSION={version} to .env, to match Neon")
 
     def postgres(*command: str) -> list[str]:
         return ["docker", "compose", "exec", "-T", "postgres", *command]
@@ -87,7 +103,7 @@ def load():
 
     tables = output([*psql, "-Atc", "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"])
     if tables != "0":
-        sys.exit("The local database already has data in it, so nothing was changed")
+        sys.exit("NOT LOADED: the local database already has tables in it, so nothing was changed")
 
     with DUMP.open("rb") as file:
         # All or nothing, so it's safe to run again if it fails
