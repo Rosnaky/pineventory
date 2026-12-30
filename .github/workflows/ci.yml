@@ -83,9 +83,9 @@ jobs:
 
       - name: Restore a backup into an empty database
         run: |
-          timeout 60 sh -c 'until ls backups/*.dump; do sleep 1; done'
+          timeout 60 sh -c 'until docker compose exec -T backup sh -c "ls /backups/*.dump"; do sleep 1; done'
           docker compose exec -T postgres createdb -U pineventory restored
-          docker compose exec -T postgres pg_restore -U pineventory -d restored --exit-on-error < "$(ls backups/*.dump)"
+          docker compose exec -T backup sh -c 'pg_restore -d restored --exit-on-error /backups/*.dump'
           docker compose exec -T postgres psql -U pineventory -d restored -c "SELECT count(*) FROM items"
 
       - if: failure()

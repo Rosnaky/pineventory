@@ -54,7 +54,7 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?Set DISCORD_CLIENT_ID in .env}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?Set DISCORD_CLIENT_SECRET in .env}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
-    # Only reachable from this machine. Everyone else comes through the tunnel.
+    # Only reachable from this machine. Everyone else comes through Tailscale.
     ports:
       - 127.0.0.1:${WEB_LOCAL_PORT:-8080}:8080
     healthcheck:
@@ -66,12 +66,19 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  cloudflared:
-    image: cloudflare/cloudflared:latest
+  # Puts the website online. The address belongs to the volume, so it moves with the app.
+  tailscale:
+    image: tailscale/tailscale:latest
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: ${TS_HOSTNAME:-pineventory}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/funnel.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./deploy/funnel.json:/config/funnel.json:ro
     logging: *logging
 
   backup:
@@ -85,7 +92,9 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./deploy/backup.sh:/backup.sh:ro
-      - ./backups:/backups
+      - backups:/backups
+    # The image would add an unnamed volume here, which Undergrid does not move
+    tmpfs: /var/lib/postgresql/data
     depends_on:
       # Otherwise the first backup is of an empty database
       migrate: { condition: service_completed_successfully }
@@ -93,3 +102,5 @@ services:
 
 volumes:
   postgres:
+  tailscale:
+  backups:

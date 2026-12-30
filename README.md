@@ -42,11 +42,19 @@ After changing the API, run `npm run types` in `frontend/` to update its TypeScr
 
 ### Deployment
 
-Runs on any machine with Docker. A Cloudflare Tunnel provides HTTPS, so no router ports need to be opened.
+Runs on any machine with Docker. [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) gives the website a free HTTPS address, so you need no domain and no open router ports. It works on the free plan, which is for non-commercial use. People visiting the site don't need Tailscale.
 
-**1. Discord.** In the [Developer Portal](https://discord.com/developers/applications), open the bot's application. Under OAuth2, copy the client ID and secret, and add `https://<your-domain>/auth/callback` as a redirect. Under Bot, turn on the Server Members intent.
+**1. Discord.** In the [Developer Portal](https://discord.com/developers/applications), open the bot's application. Under OAuth2, copy the client ID and secret, and add `https://pineventory.<your-tailnet>.ts.net/auth/callback` as a redirect. Under Bot, turn on the Server Members intent.
 
-**2. Cloudflare.** Under Zero Trust > Networks > Tunnels, create a tunnel and copy its token. Add a public hostname for your domain that points to `http://web:8080`. This needs a domain you own. For a free address, use [Tailscale](#free-address-with-tailscale) instead.
+**2. Tailscale.** In the [admin console](https://login.tailscale.com/admin):
+- Under DNS, turn on MagicDNS and HTTPS certificates. Your tailnet's name is also shown there.
+- Under Access controls, check that `nodeAttrs` allows `funnel` for `autogroup:member`.
+- Under Machines, check that no machine is called `pineventory` yet. Otherwise the website becomes `pineventory-1`. Set `TS_HOSTNAME` in `.env` to use another name.
+- Under Settings > Keys, generate an auth key. Leave Reusable, Ephemeral and Tags off. It goes into `.env` as `TS_AUTHKEY`, and can be removed after the first start.
+
+Once `pineventory` shows up under Machines, turn off its key expiry. Otherwise the website goes offline after 180 days. A new address can take up to 10 minutes to work.
+
+Anyone can open the login page, but only members of your Discord server can see the inventory.
 
 **3. Server.**
 ```
@@ -83,7 +91,7 @@ chmod 600 .env
 docker compose up -d
 ```
 
-To use it only on the laptop, without a domain or tunnel:
+To use it only on the laptop, without Tailscale:
 - Set `WEB_BASE_URL=http://localhost:8080` in `.env`, and add `http://localhost:8080/auth/callback` as a redirect in Discord.
 - Start it with `docker compose up -d web bot backup`.
 - `make dev-api` also uses port 8080. To run both, set `WEB_LOCAL_PORT=8081` and use 8081 in both addresses above.
@@ -99,34 +107,24 @@ sudo systemctl start pineventory-update.service      # test it once
 journalctl -u pineventory-update.service -n 20       # should show no errors
 sudo systemctl enable --now pineventory-update.timer
 ```
-The updater starts every service, so without a `TUNNEL_TOKEN` the `cloudflared` container keeps restarting. That's harmless, but it fills the logs. To turn automatic updates off, run `sudo systemctl disable --now pineventory-update.timer`.
+The updater starts every service, so without a `TS_AUTHKEY` the `tailscale` container keeps restarting. That's harmless, but it fills the logs. To turn automatic updates off, run `sudo systemctl disable --now pineventory-update.timer`.
 
-#### Free address with Tailscale
+#### Running it on Undergrid
 
-[Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) replaces the Cloudflare Tunnel and gives you an address like `https://pineventory.<your-tailnet>.ts.net`. It works on the free plan, which is for non-commercial use. People visiting the site don't need Tailscale.
+[Undergrid](https://github.com/Rosnaky/undergrid) runs the app on one of your machines and can move it to another. The database, the backups and the website's address move with it.
 
-**1.** Install it on the machine that runs Pineventory (inside WSL on Windows) and sign in. The hostname becomes the first part of the address.
+Fill in `.env` as above, then run this in the repository instead of `docker compose up`:
 ```
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo systemctl enable --now tailscaled
-sudo tailscale up --hostname=pineventory
-```
-
-**2.** Put the site online. The first time, this may give you a link to turn on HTTPS and Funnel. It then prints your address, and keeps working after a restart. If you set `WEB_LOCAL_PORT`, use that port instead of 8080.
-```
-sudo tailscale funnel --bg 8080
+mkdir -p config
+undergrid --node http://<node address>:7070 app deploy .
 ```
 
-**3.** Set `WEB_BASE_URL` in `.env` to that address, without a trailing slash. In the Discord Developer Portal, add `<that address>/auth/callback` as a redirect.
+Run it again to update. Don't use the update timer at the same time, since it would start a second bot.
 
-**4.** Start the app without the Cloudflare Tunnel:
+If the app was first deployed before this version, its old backup container keeps an unnamed volume that stops Undergrid from moving the app. Remove it once, then deploy again:
 ```
-docker compose up -d web bot backup
+docker rm -fv undergrid-7070-pineventory-backup-1
 ```
-
-A new address can take up to 10 minutes to work. Anyone can open the login page, but only members of your Discord server can see the inventory. Never put `make dev-api` online this way, because its fake login lets anyone in.
-
-To take the site offline, run `sudo tailscale funnel reset`.
 
 #### Moving an existing database
 
@@ -142,10 +140,17 @@ Compare the counts with the old database, and keep it until you're happy with th
 
 #### Backups
 
-The database is saved to `backups/` every day, and the last 14 copies are kept. They're on the same machine, so copy that folder somewhere else too. To restore one:
+The database is saved to the `backups` volume every day, and the last 14 copies are kept. They're on the same machine, so copy them somewhere else too:
+```
+docker compose cp backup:/backups ./backups
+```
+On Undergrid, use `undergrid --node http://<node address>:7070 app pull pineventory backups ./backups` instead. This stops the app for a moment.
+
+To restore one:
 ```
 docker compose stop bot web
-docker compose exec -T postgres pg_restore -U pineventory -d pineventory --clean --if-exists --exit-on-error < backups/<file>.dump
+docker compose exec -T backup ls /backups
+docker compose exec -T backup pg_restore -d pineventory --clean --if-exists --exit-on-error /backups/<file>.dump
 docker compose up -d
 ```
 

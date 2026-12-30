@@ -1,0 +1,6 @@
+[app]
+id = "pineventory"
+cpu_cores = 1.0
+memory_bytes = 1073741824
+disk_bytes = 5368709120
+files = ["deploy/backup.sh", "deploy/funnel.json", "config"]
